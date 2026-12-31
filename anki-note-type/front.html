@@ -1,0 +1,123 @@
+<div class="toggles">
+  <label class="toggle">
+    <input type="checkbox" id="vi-mode">
+    <span class="slider"></span>Việt → Anh (chỉ với từ cũ)
+  </label>
+  <label class="toggle">
+    <input type="checkbox" id="auto-add" checked>
+    <span class="slider"></span>Auto-add Practice Log
+  </label>
+</div>
+
+<div class="wrap front" id="front">
+  <div class="meta">
+    <span class="badge {{CEFR}}">{{CEFR}}</span>
+    <span>{{Part of speech}}</span> · <span>{{Topic}}</span> · <span class="last-review">Last review: <span id="last-review">-</span></span>
+  </div>
+  <div class="new-word">Từ mới</div>
+  <div class="term">{{Term}}</div>
+  <div class="ipa">/{{Phonetic}}/ {{Audio}}</div>
+  <div id="review-log" hidden>{{Review Log}}</div>
+
+  <div class="ask">
+    <div class="ask-meaning">{{Definition}}</div>
+    <input id="my-word" type="text" spellcheck="false" autocomplete="off" placeholder="Gõ từ tiếng Anh rồi nhấn Enter...">
+    <div><button id="btn-hint" type="button">💡 Gợi ý</button> <span id="hint"></span></div>
+  </div>
+
+  <textarea id="my-input" rows="2" spellcheck="false" autocomplete="off"
+></textarea>
+</div>
+
+<script>
+(function () {
+  // Review Log: mỗi dòng 1 lần ôn, mới nhất ở trên, dạng 2026-12-30 11:19:05
+  // "2026-12-30 11:19:05 (1h37 phút trước)"; chưa ôn lần nào thì "-"
+  function lastReview(text) {
+    var m = text.match(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
+    if (!m) return "-";
+    var min = Math.floor((Date.now() - new Date(m[0].replace(" ", "T"))) / 60000);
+    var h = Math.floor(min / 60), ago;
+    if (min < 1) ago = "vừa xong";
+    else if (h < 1) ago = min + " phút trước";
+    else if (h < 24) ago = h + "h" + (min % 60 ? min % 60 + " phút" : "") + " trước";
+    else ago = Math.floor(h / 24) + " ngày trước";
+    return m[0] + " (" + ago + ")";
+  }
+  document.getElementById("last-review").textContent =
+    lastReview(document.getElementById("review-log").textContent);
+  // Mặt trước chỉ đánh dấu "lượt mới"; mặt sau mới ghi thời điểm ôn
+  sessionStorage.setItem("ielts_review", "new");
+})();
+</script>
+
+<script>
+(function () {
+  var KEY = "ielts_sentence";      // câu vừa gõ, chuyển sang mặt sau
+  var AUTO = "ielts_auto_add";     // trạng thái nút gạt
+  var input = document.getElementById("my-input");
+  var toggle = document.getElementById("auto-add");
+  var MODE = "ielts_vi_mode";      // trạng thái nút Việt → Anh
+  var vi = document.getElementById("vi-mode");
+  var word = document.getElementById("my-word");
+  var hint = document.getElementById("hint");
+
+  sessionStorage.removeItem(KEY);  // thẻ mới: xóa câu của thẻ trước
+  toggle.checked = localStorage.getItem(AUTO) !== "false";
+  vi.checked = localStorage.getItem(MODE) === "true";
+
+  // Việt → Anh: ẩn từ và phiên âm, hiện nghĩa tiếng Việt và ô gõ từ.
+  // Chỉ áp dụng cho từ cũ (Review Log đã có ít nhất 1 lần ôn); từ mới vẫn hiện tiếng Anh.
+  var seen = /\d{4}-\d\d-\d\d/.test(document.getElementById("review-log").textContent);
+  function asksVi() { return vi.checked && seen; }
+  function mode() {
+    var front = document.getElementById("front");
+    front.classList.toggle("vi", asksVi());
+    front.classList.toggle("fresh", vi.checked && !seen);
+    input.placeholder = asksVi() ? "Đặt 1 câu với từ đó rồi nhấn Enter..."
+      : "Ghi nghĩa của từ hoặc đặt 1 câu rồi nhấn Enter...";
+  }
+  function focus() { (asksVi() ? word : input).focus(); }
+  mode();
+
+  function store() {
+    sessionStorage.setItem(KEY, JSON.stringify({
+      text: input.value.trim(), auto: toggle.checked, savedId: "", word: asksVi() ? word.value.trim() : ""
+    }));
+  }
+
+  toggle.addEventListener("change", function () {
+    localStorage.setItem(AUTO, toggle.checked ? "true" : "false");
+    store();
+    input.focus();
+  });
+  vi.addEventListener("change", function () {
+    localStorage.setItem(MODE, vi.checked ? "true" : "false");
+    mode();
+    store();
+    focus();
+  });
+  word.addEventListener("input", store);
+  word.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    if (word.value.trim()) input.focus();   // xong từ thì sang ô đặt câu
+  });
+  document.getElementById("btn-hint").addEventListener("click", function () {
+    // chữ cái đầu của mỗi từ và số chữ còn lại: "u____ s_____"
+    hint.textContent = document.querySelector(".term").textContent.trim()
+      .replace(/[A-Za-z0-9]+/g, function (w) { return w[0] + "_".repeat(w.length - 1); });
+    word.focus();
+  });
+  input.addEventListener("input", store);
+  input.addEventListener("keydown", function (e) {
+    // Shift+Enter: xuống dòng. isComposing: đang gõ dở bằng bộ gõ.
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!input.value.trim() && !(asksVi() && word.value.trim())) return;
+    store();
+    if (typeof pycmd !== "undefined") pycmd("ans");
+  });
+  setTimeout(focus, 50);
+})();
+</script>

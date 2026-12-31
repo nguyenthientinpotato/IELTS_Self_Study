@@ -1,0 +1,273 @@
+<div class="wrap back">
+  <div class="meta">
+    <span class="badge {{CEFR}}">{{CEFR}}</span>
+    <span>{{Part of speech}}</span> · <span>{{Topic}}</span> · <span class="last-review">Last review: <span id="last-review">-</span></span>
+  </div>
+  <div class="term">{{Term}}</div>
+  <div class="ipa">/{{Phonetic}}/ {{Audio}}</div>
+  <div id="word-check"></div>
+  <div id="review-log" hidden>{{edit:Review Log}}</div>
+  <div class="meaning">{{Definition}}</div>
+
+  <div class="box mine">
+    <div class="label">Câu bạn vừa đặt</div>
+    <textarea id="my-sentence" rows="1" spellcheck="false" autocomplete="off"
+      placeholder="Nhập câu rồi nhấn Enter để lưu..."></textarea>
+    <div class="actions">
+      <button id="btn-save">➕ Add to Practice Log</button>
+      <button id="btn-undo">↩️ Undo</button>
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="label">Pattern</div>
+    <div>{{Pattern}}</div>
+  </div>
+
+  {{#Common mistake}}
+  <div class="box mistake">
+    <div class="label">Lỗi hay gặp</div>
+    <div>{{Common mistake}}</div>
+  </div>
+  {{/Common mistake}}
+
+  {{#Nuance}}
+  <div class="box nuance">
+    <div class="label">Sắc thái</div>
+    <div>{{Nuance}}</div>
+  </div>
+  {{/Nuance}}
+
+  <div class="box">
+    <div class="label">Ví dụ</div>
+    <div id="examples">{{Examples}}</div>
+  </div>
+
+  <div class="box fold" id="fold-log">
+    <button class="fold-head" type="button">📜 Practice Log <span id="log-count"></span></button>
+    <style id="log-limit"></style>
+    <div id="log">{{edit:Practice Log}}</div>
+    <div class="log-nav">
+      <button id="log-more" type="button"></button>
+      <button id="log-less" type="button">▴ Thu gọn</button>
+    </div>
+  </div>
+
+  {{#Additional information}}
+  <div class="box fold" id="fold-info">
+    <button class="fold-head" type="button">📖 Additional information</button>
+    <div id="info">{{Additional information}}</div>
+    <a class="dict-link" href="https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q={{text:Term}}">Tìm trên Cambridge Dictionary ↗</a>
+  </div>
+  {{/Additional information}}
+
+  <div class="source">CEFR: {{CEFR source}}</div>
+</div>
+
+<script>
+(function () {
+  // Ghi thời điểm ôn vào Review Log, đúng 1 lần cho mỗi lượt lật thẻ
+  var KEY = "ielts_review", FIELD = "Review Log";
+  var box = document.getElementById("review-log");
+  var out = document.getElementById("last-review");
+  var field = box.querySelector("[contenteditable='true']");
+  var turn = sessionStorage.getItem(KEY);
+
+  // "2026-12-30 11:19:05 (1h37 phút trước)"; chưa ôn lần nào thì "-"
+  function lastReview(text) {
+    var m = text.match(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
+    if (!m) return "-";
+    var min = Math.floor((Date.now() - new Date(m[0].replace(" ", "T"))) / 60000);
+    var h = Math.floor(min / 60), ago;
+    if (min < 1) ago = "vừa xong";
+    else if (h < 1) ago = min + " phút trước";
+    else if (h < 24) ago = h + "h" + (min % 60 ? min % 60 + " phút" : "") + " trước";
+    else ago = Math.floor(h / 24) + " ngày trước";
+    return m[0] + " (" + ago + ")";
+  }
+  function show(text) { out.textContent = lastReview(text); }
+
+  if (turn !== "new") {            // thẻ bị vẽ lại (vd. sau khi sửa note): không ghi thêm
+    show(turn === null ? box.textContent : turn);
+    return;
+  }
+  show(box.textContent);           // lần ôn TRƯỚC lượt này
+  if (document.title === "previewer") return;   // xem trước trong Browse không tính là ôn
+  if (!field || typeof pycmd === "undefined") {
+    out.textContent += " ⚠️ chưa ghi được: cần add-on Edit Field During Review";
+    return;
+  }
+  sessionStorage.setItem(KEY, box.textContent.trim().slice(0, 19));
+
+  var d = new Date();
+  function p(n) { return String(n).padStart(2, "0"); }
+  var now = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " +
+    p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  var old = field.innerHTML.trim();
+  field.innerHTML = now + (old && old !== "<br>" ? "<br>" + old : "");
+  pycmd("ankisave#" + FIELD + "#" + field.dataset.nid + "#" + field.innerHTML);
+})();
+</script>
+
+<script>
+(function () {
+  // Additional information: thu gọn thì hiện các nghĩa và word family, mở ra thì thêm ví dụ
+  var box = document.getElementById("fold-info");
+  if (!box) return;
+  var head = box.querySelector(".fold-head");
+  head.addEventListener("click", function () {
+    head.setAttribute("aria-expanded", box.classList.toggle("open"));
+    head.blur();                   // trả phím Space, Enter cho Anki
+  });
+})();
+</script>
+
+<script>
+(function () {
+  // Tách 3 câu ví dụ (ngăn bằng " | ") thành danh sách
+  var ex = document.getElementById("examples");
+  var list = document.createElement("ol");
+  ex.textContent.split(" | ").forEach(function (s) {
+    var li = document.createElement("li");
+    li.textContent = s.trim();
+    list.appendChild(li);
+  });
+  ex.replaceChildren(list);
+
+  // Câu vừa đặt + Practice Log
+  var KEY = "ielts_sentence", FIELD = "Practice Log";
+  var state = JSON.parse(sessionStorage.getItem(KEY) || "null") || { text: "", auto: false, savedId: "" };
+  var mine = document.getElementById("my-sentence");
+  var btnSave = document.getElementById("btn-save");
+  var btnUndo = document.getElementById("btn-undo");
+  var status = document.getElementById("status");
+
+  // Chế độ Việt → Anh: so từ đã gõ với đáp án. Bỏ qua hoa/thường, gạch nối, "to/a/an/the" ở đầu và chính tả Anh/Mỹ (-ise/-ize, -our/-or)
+  function plain(s) {
+    return s.toLowerCase().replace(/’/g, "'").replace(/[-\s]+/g, " ").trim().replace(/^(to|an?|the) (?=.)/, "")
+      .replace(/z/g, "s").replace(/our/g, "or");
+  }
+  if (state.word) {
+    var check = document.getElementById("word-check");
+    var right = plain(state.word) === plain(document.querySelector(".back .term").textContent);
+    check.className = right ? "ok" : "err";
+    check.textContent = (right ? "✓ Bạn gõ đúng: " : "✗ Bạn gõ: ") + state.word;
+  }
+
+  // Ô này do add-on "Edit Field During Review" tạo ra
+  var log = document.querySelector("#log [contenteditable='true']");
+
+  function show(msg, ok) {
+    // Chưa lưu thì sửa được; đã lưu thì khóa lại (bấm Undo để sửa)
+    mine.readOnly = !!state.savedId;
+    btnSave.style.display = state.savedId ? "none" : "";
+    btnUndo.style.display = state.savedId ? "" : "none";
+    status.textContent = msg;
+    status.className = ok ? "ok" : "err";
+    fit();
+  }
+
+  function fit() {                 // ô cao vừa đủ nội dung
+    mine.style.height = "auto";
+    mine.style.height = mine.scrollHeight + "px";
+  }
+
+  // Practice Log: hiện 4 câu mới nhất, mỗi lần bấm hiện thêm 10 câu.
+  // Ẩn bằng CSS chứ không đụng vào nội dung, vì nội dung ô này được lưu nguyên vào field.
+  var FIRST = 4, STEP = 10, shown = FIRST;
+  var foldLog = document.getElementById("fold-log");
+  var more = document.getElementById("log-more"), less = document.getElementById("log-less");
+
+  function page(limit) {
+    var n = document.querySelectorAll("#log .log-entry").length;
+    shown = limit;
+    document.getElementById("log-count").textContent = n ? "(" + n + ")" : "";
+    document.getElementById("log-limit").textContent =
+      "#log .log-entry:nth-child(n+" + (shown + 1) + ") { display: none; }";
+    more.textContent = "▾ Xem thêm " + Math.min(STEP, n - shown) + " câu (còn " + (n - shown) + ")";
+    more.style.display = n > shown ? "" : "none";
+    less.style.display = n > FIRST && shown > FIRST ? "" : "none";
+    foldLog.classList.toggle("open", shown > FIRST);
+    foldLog.classList.toggle("short", n <= FIRST);   // không có gì để mở thêm
+  }
+  function turn(btn, limit) {
+    btn.addEventListener("click", function () { page(limit()); btn.blur(); });
+  }
+  turn(more, function () { return shown + STEP; });
+  turn(less, function () { return FIRST; });
+  // Tiêu đề: còn câu thì hiện thêm, hết rồi thì thu gọn
+  turn(foldLog.querySelector(".fold-head"), function () {
+    return document.querySelectorAll("#log .log-entry").length > shown ? shown + STEP : FIRST;
+  });
+
+  function writeField() {
+    page(FIRST);
+    // Add-on giải mã %xx khi lưu, nên phải mã hóa dấu % trước
+    pycmd("ankisave#" + FIELD + "#" + log.dataset.nid + "#" + log.innerHTML.replace(/%/g, "%25"));
+    sessionStorage.setItem(KEY, JSON.stringify(state));
+  }
+
+  function save() {
+    state.text = mine.value.trim();
+    if (!state.text) {
+      show("Bạn hãy nhập câu trước", false);
+      mine.focus();
+      return;
+    }
+    if (!log || typeof pycmd === "undefined") {
+      show("⚠️ Chưa lưu được: cần add-on Edit Field During Review", false);
+      return;
+    }
+    var entry = document.createElement("div");
+    var time = document.createElement("b");
+    time.textContent = "[" + new Date().toLocaleString("vi-VN", {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
+    }) + "]";
+    var text = document.createElement("span");
+    text.textContent = state.text;
+    text.innerHTML = text.innerHTML.replace(/\n/g, "<br>");
+    entry.className = "log-entry";
+    entry.dataset.id = String(Date.now());
+    entry.append(time, " ", text);
+    log.prepend(entry);
+    state.savedId = entry.dataset.id;
+    writeField();
+    mine.value = state.text;
+    mine.blur();                   // trả phím 1-4, Space cho Anki
+    show("✅ Đã lưu", true);
+  }
+
+  function undo() {
+    var entry = log && log.querySelector('[data-id="' + state.savedId + '"]');
+    if (entry) entry.remove();
+    state.savedId = "";
+    state.auto = false;            // vẽ lại thẻ cũng không tự lưu lại
+    writeField();
+    show("Đã bỏ khỏi log, bạn có thể sửa câu ở trên", true);
+    mine.focus();
+    mine.setSelectionRange(mine.value.length, mine.value.length);
+  }
+
+  btnSave.addEventListener("click", save);
+  btnUndo.addEventListener("click", undo);
+  mine.addEventListener("input", function () {
+    state.text = mine.value;
+    state.auto = false;            // đang sửa dở: vẽ lại thẻ cũng không tự lưu
+    sessionStorage.setItem(KEY, JSON.stringify(state));
+    fit();
+  });
+  mine.addEventListener("keydown", function (e) {
+    // Enter: lưu. Shift+Enter: xuống dòng. isComposing: đang gõ dở bằng bộ gõ.
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || mine.readOnly) return;
+    e.preventDefault();
+    save();
+  });
+
+  page(FIRST);
+  mine.value = state.text;
+  if (state.savedId) show("✅ Đã lưu", true);
+  else if (state.text && state.auto) save();
+  else show("", true);
+})();
+</script>
